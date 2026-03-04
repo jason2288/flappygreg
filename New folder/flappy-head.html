@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Flappy Greg</title>
+
+<style>
+
+body{
+margin:0;
+overflow:hidden;
+background:black;
+}
+
+canvas{
+display:block;
+margin:auto;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+
+<script>
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+/* BACKGROUND */
+
+const background = new Image();
+background.src = "background.png";
+let bgX = 0;
+
+/* BIRD */
+
+const headImage = new Image();
+headImage.src = "https://i.imgur.com/Opaen6Q.png";
+
+/* PIPE IMAGE */
+
+const pipeFace = new Image();
+pipeFace.src = "jrdn_nobg.png";
+
+/* LOSE IMAGE */
+
+const loseHead = new Image();
+loseHead.src = "jose_nobg.png";
+
+let laughFrame = 0;
+let laughTimer = 0;
+
+/* BIRD SETTINGS */
+
+let bird={
+x:90,
+y:250,
+size:65,
+gravity:0.45,
+lift:-11,
+velocity:0,
+rotation:0
+};
+
+/* GAME STATE */
+
+let pipes=[];
+let frame=0;
+let score=0;
+let highScore=localStorage.getItem("flappyHighScore") || 0;
+
+let gameStarted=false;
+let gameOver=false;
+
+/* BACKGROUND */
+
+function drawBackground(){
+
+bgX -= 1;
+
+if(bgX <= -canvas.width){
+bgX = 0;
+}
+
+ctx.drawImage(background,bgX,0,canvas.width,canvas.height);
+ctx.drawImage(background,bgX+canvas.width,0,canvas.width,canvas.height);
+
+}
+
+/* BIRD */
+
+function drawBird(){
+
+ctx.save();
+
+ctx.translate(bird.x+bird.size/2,bird.y+bird.size/2);
+ctx.rotate(bird.rotation);
+
+ctx.drawImage(headImage,-bird.size/2,-bird.size/2,bird.size,bird.size);
+
+ctx.restore();
+
+}
+
+/* GENERATE HEADS */
+
+function generateHeads(width,height){
+
+let arr=[];
+
+for(let i=0;i<18;i++){
+
+arr.push({
+
+x: -40 + Math.random()*(width+80),
+y: -40 + Math.random()*(height+80),
+s: 80 + Math.random()*60,
+r: (Math.random()*40-20)*Math.PI/180
+
+});
+
+}
+
+return arr;
+
+}
+
+/* DRAW PIPE */
+
+function drawPipe(x,y,width,height,heads){
+
+ctx.save();
+
+ctx.beginPath();
+ctx.rect(x,y,width,height);
+ctx.clip();
+
+ctx.fillStyle="#1e8449";
+ctx.fillRect(x,y,width,height);
+
+heads.forEach(h=>{
+
+ctx.save();
+
+ctx.translate(x+h.x,y+h.y);
+ctx.rotate(h.r);
+
+ctx.drawImage(pipeFace,-h.s/2,-h.s/2,h.s,h.s);
+
+ctx.restore();
+
+});
+
+ctx.restore();
+
+ctx.lineWidth=4;
+ctx.strokeStyle="#145a32";
+ctx.strokeRect(x,y,width,height);
+
+}
+
+/* PIPE CAP */
+
+function drawCap(x,y,width){
+
+ctx.fillStyle="#27ae60";
+
+ctx.fillRect(x-6,y-22,width+12,22);
+
+ctx.strokeStyle="#145a32";
+ctx.lineWidth=4;
+
+ctx.strokeRect(x-6,y-22,width+12,22);
+
+}
+
+/* DRAW PIPES */
+
+function drawPipes(){
+
+pipes.forEach(p=>{
+
+drawPipe(p.x,0,p.w,p.top,p.topHeads);
+drawCap(p.x,p.top,p.w);
+
+drawPipe(p.x,p.bottom,p.w,canvas.height-p.bottom,p.bottomHeads);
+drawCap(p.x,p.bottom+22,p.w);
+
+});
+
+}
+
+/* UPDATE */
+
+function update(){
+
+if(!gameStarted || gameOver) return;
+
+frame++;
+
+bird.velocity+=bird.gravity;
+bird.y+=bird.velocity;
+
+bird.rotation=Math.min(Math.PI/4,bird.velocity*0.05);
+
+if(bird.y+bird.size>canvas.height || bird.y<0){
+endGame();
+}
+
+if(frame%110===0){
+
+let gap=230;
+let top=Math.random()*220+40;
+
+pipes.push({
+x:canvas.width,
+w:90,
+top:top,
+bottom:top+gap,
+scored:false,
+
+topHeads:generateHeads(90,top),
+bottomHeads:generateHeads(90,canvas.height-(top+gap))
+
+});
+
+}
+
+pipes.forEach(p=>{
+
+p.x-=1.8;
+
+if(
+bird.x+10 < p.x+p.w &&
+bird.x+bird.size-10 > p.x &&
+(bird.y+10 < p.top || bird.y+bird.size-10 > p.bottom)
+){
+endGame();
+}
+
+if(!p.scored && p.x+p.w<bird.x){
+score++;
+p.scored=true;
+}
+
+});
+
+pipes=pipes.filter(p=>p.x+p.w>0);
+
+}
+
+/* SCORE */
+
+function drawScore(){
+
+ctx.fillStyle="#fff";
+ctx.font="24px Arial";
+ctx.textAlign="left";
+
+ctx.fillText("Score: "+score,10,30);
+ctx.fillText("Best: "+highScore,10,60);
+
+}
+
+/* TITLE SCREEN */
+
+function drawTitle(){
+
+ctx.textAlign="center";
+
+ctx.font="48px Arial";
+
+ctx.shadowColor="white";
+ctx.shadowBlur=8;
+
+ctx.fillStyle="black";
+ctx.fillText("FLAPPY GREG",200,200);
+
+ctx.shadowBlur=0;
+
+ctx.font="24px Arial";
+
+ctx.shadowColor="white";
+ctx.shadowBlur=6;
+
+ctx.fillText("Tap / Click To Start",200,260);
+
+ctx.shadowBlur=0;
+
+}
+
+/* GAME OVER SCREEN */
+
+function drawGameOver(){
+
+if(!gameOver) return;
+
+ctx.textAlign="center";
+
+/* GAME OVER TEXT */
+
+ctx.font="48px Arial";
+
+ctx.shadowColor="white";
+ctx.shadowBlur=8;
+
+ctx.fillStyle="black";
+ctx.fillText("GAME OVER",200,250);
+
+ctx.shadowBlur=0;
+
+/* ANIMATION */
+
+laughTimer++;
+
+if(laughTimer > 12){
+
+laughFrame++;
+laughTimer=0;
+
+if(laughFrame>3) laughFrame=0;
+
+}
+
+let angle=0;
+
+if(laughFrame===1) angle=-0.35;
+if(laughFrame===3) angle=0.35;
+
+/* DRAW JOSE */
+
+ctx.save();
+
+ctx.translate(200,360);
+ctx.rotate(angle);
+
+ctx.drawImage(loseHead,-70,-70,140,140);
+
+ctx.restore();
+
+/* HAHAHA TEXT */
+
+ctx.font="28px Arial";
+
+ctx.shadowColor="white";
+ctx.shadowBlur=6;
+
+ctx.fillText("HaHaHa You Lose !",200,470);
+
+ctx.shadowBlur=0;
+
+/* RESTART */
+
+ctx.font="22px Arial";
+
+ctx.fillText("Tap / Click To Restart",200,520);
+
+}
+
+/* END GAME */
+
+function endGame(){
+
+gameOver=true;
+
+if(score>highScore){
+
+highScore=score;
+localStorage.setItem("flappyHighScore",highScore);
+
+}
+
+}
+
+/* RESTART */
+
+function restart(){
+
+bird.y=250;
+bird.velocity=0;
+
+pipes=[];
+score=0;
+frame=0;
+
+gameOver=false;
+gameStarted=true;
+
+}
+
+/* INPUT */
+
+function handleInput(){
+
+if(!gameStarted){
+gameStarted=true;
+return;
+}
+
+if(gameOver){
+restart();
+return;
+}
+
+bird.velocity=bird.lift;
+
+}
+
+/* CONTROLS */
+
+canvas.addEventListener("click",handleInput);
+
+canvas.addEventListener("touchstart",function(e){
+e.preventDefault();
+handleInput();
+});
+
+document.addEventListener("keydown",function(e){
+
+if(e.code==="Space" || e.code==="ArrowUp"){
+handleInput();
+}
+
+});
+
+/* GAME LOOP */
+
+function loop(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+drawBackground();
+
+update();
+
+drawPipes();
+drawBird();
+drawScore();
+
+if(!gameStarted){
+drawTitle();
+}
+
+drawGameOver();
+
+requestAnimationFrame(loop);
+
+}
+
+loop();
+
+</script>
+
+</body>
+</html>
